@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05080a">
+<title>深渊协议 · ABYSS PROTOCOL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305080a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%235ff0d8' stroke-width='1.6'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%235ff0d8' stroke-width='1.2' opacity='.7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=20">
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+  <div class="cine-fade" id="cine-fade"></div>
+
+  <!-- ================= HUD ================= -->
+  <div class="hud" id="hud">
+    <!-- 准星 -->
+    <div class="cross" id="cross">
+      <span class="c-line t"></span><span class="c-line b"></span>
+      <span class="c-line l"></span><span class="c-line r"></span>
+      <span class="c-dot"></span>
+    </div>
+    <div class="hitmark" id="hitmark"></div>
+    <div class="hitmark head" id="headmark"></div>
+
+    <!-- 交互提示 -->
+    <div class="prompt" id="prompt"><kbd>E</kbd><span id="prompt-text">启动</span></div>
+
+    <!-- 左上：目标 -->
+    <div class="objective">
+      <div class="obj-k">OBJECTIVE</div>
+      <div class="obj-t" id="obj-text">进入设施</div>
+      <div class="obj-sub" id="obj-sub">找到配电终端</div>
+    </div>
+
+    <!-- 左下：生命 -->
+    <div class="vitals">
+      <div class="v-label">VITALS</div>
+      <div class="v-bar"><span id="hp-fill"></span></div>
+      <div class="v-num"><b id="hp-num">100</b><i>%</i></div>
+    </div>
+
+    <!-- 右下：弹药 -->
+    <div class="ammo">
+      <div class="a-name" id="w-name">MK4 突击步枪</div>
+      <div class="a-mod" id="w-mods"></div>
+      <div class="a-row">
+        <b id="a-mag">30</b><span>/</span><i id="a-res">180</i>
+      </div>
+      <div class="a-pips" id="a-pips"></div>
+    </div>
+
+    <!-- Boss 血条 -->
+    <div class="boss-hp" id="boss-hp">
+      <div class="bh-name">守望者 · WARDEN</div>
+      <div class="bh-bar"><span id="bh-fill"></span></div>
+    </div>
+
+    <!-- 瞄准镜 -->
+    <div class="scope" id="scope">
+      <div class="scope-v"></div>
+      <div class="scope-h"></div>
+      <div class="scope-tick t1"></div><div class="scope-tick t2"></div>
+      <div class="scope-tick t3"></div><div class="scope-tick t4"></div>
+      <div class="scope-ring"></div>
+      <div class="scope-dot"></div>
+    </div>
+
+    <!-- 反射式瞄具镜内画面（红点镜 / 全息瞄准镜）：贴合镜片窗口的圆角矩形画面 + 单个红点 -->
+    <div class="pip" id="pip">
+      <div class="pip-frame"></div>
+      <div class="pip-dot"></div>
+    </div>
+
+    <!-- 路径指示牌 -->
+    <div class="waypoint" id="waypoint">
+      <span class="wp-arrow" id="wp-arrow">➤</span>
+      <span class="wp-diamond"></span>
+      <span class="wp-label" id="wp-label">电源终端</span>
+      <span class="wp-dist" id="wp-dist">0m</span>
+    </div>
+
+    <!-- 受击方向 -->
+    <div class="dmg-dir" id="dmg-dir"></div>
+
+    <div class="subtitle" id="subtitle"></div>
+    <div class="flash" id="flash"></div>
+    <div class="dot" id="dot"></div>
+  </div>
+
+  <!-- ================= 任务开场剧情 ================= -->
+  <div id="cinematic" class="cinematic">
+    <div class="cine-heading">
+      <div class="cine-kick" id="cine-kick"></div>
+      <h2 id="cine-title"></h2>
+      <div class="cine-place" id="cine-place"></div>
+    </div>
+    <div class="cine-caption">
+      <span class="cine-speaker" id="cine-speaker"></span>
+      <p id="cine-subtitle" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <!-- ================= 标题 / 首页人物展示 ================= -->
+  <section id="screen-title" class="screen active">
+    <div class="home-coins" id="home-coins-top"><span>CR</span>0</div>
+    <div class="acct-chip" id="acct-chip" style="display:none">
+      <span>账号</span><b id="acct-name"></b><i id="acct-uid"></i>
+      <button id="btn-logout" type="button">退出登录</button>
+    </div>
+    <div class="home">
+      <div class="home-stage">
+        <canvas id="home-canvas"></canvas>
+        <div class="hs-corner tl"></div><div class="hs-corner tr"></div>
+        <div class="hs-corner bl"></div><div class="hs-corner br"></div>
+        <div class="hs-tag"><span>OPERATOR</span><b id="home-skin-name">深潜者</b></div>
+        <div class="hs-hint">拖拽旋转 · 松手自动回转</div>
+      </div>
+      <div class="home-panel">
+        <div class="t-kick">FACILITY 09 · DEPTH 3.2 KM</div>
+        <h1 class="t-main">深渊协议</h1>
+        <div class="t-en">A&nbsp;B&nbsp;Y&nbsp;S&nbsp;S&nbsp;&nbsp;P&nbsp;R&nbsp;O&nbsp;T&nbsp;O&nbsp;C&nbsp;O&nbsp;L</div>
+        <div class="hp-row">
+          <div class="hp-portrait"><canvas id="home-portrait" width="300" height="420"></canvas></div>
+          <div class="hp-info">
+            <div class="hp-item"><span>作战皮肤</span><b id="home-skin">深潜者</b></div>
+            <div class="hp-item"><span>当前武器</span><b id="home-weapon">MK4 突击步枪</b></div>
+            <div class="hp-item"><span>金币余额</span><b id="home-coins">0 <i>CR</i></b></div>
+            <button class="btn ghost small" id="btn-armory">进入军械库</button>
+          </div>
+        </div>
+        <p class="t-sub">设施已失联 47 小时。<br>你的任务是重启核心，然后活着离开。</p>
+        <div class="t-keys">
+          <div><kbd>W A S D</kbd><span>移动</span></div>
+          <div><kbd>鼠标</kbd><span>瞄准</span></div>
+          <div><kbd>左键</kbd><span>射击</span></div>
+          <div><kbd>R</kbd><span>换弹</span></div>
+          <div><kbd>SHIFT</kbd><span>冲刺</span></div>
+          <div><kbd>SPACE</kbd><span>跳跃</span></div>
+          <div><kbd>C</kbd><span>蹲下 / 起身</span></div>
+          <div><kbd>E</kbd><span>交互</span></div>
+          <div><kbd>V</kbd><span>切换视角</span></div>
+          <div><kbd>Q</kbd><span>主/副武器</span></div>
+        </div>
+        <div class="home-btns">
+          <button class="btn primary" id="btn-start">进入设施</button>
+          <button class="btn ghost" id="btn-story">故事模式</button>
+          <button class="btn ghost" id="btn-battle">开放战场</button>
+          <button class="btn ghost" id="btn-pvp">房间对决</button>
+        </div>
+        <div class="t-foot">点击画面锁定鼠标 · ESC 释放</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 军械库 ================= -->
+  <section id="screen-armory" class="screen">
+    <div class="ar-inner">
+      <header class="ar-head">
+        <div>
+          <div class="ar-kick">ARMORY · 军械库</div>
+          <h2>装备与涂装</h2>
+        </div>
+        <div class="ar-coins"><span>CR</span><b id="ar-coins">0</b></div>
+      </header>
+      <div class="ar-tabs">
+        <button class="ar-tab on" data-tab="weapon">枪械</button>
+        <button class="ar-tab" data-tab="skin">人物皮肤</button>
+      </div>
+      <div class="ar-body">
+        <div class="ar-grid" id="ar-grid"></div>
+      </div>
+      <footer class="ar-foot">
+        <div class="ar-tip" id="ar-tip">点击枪械卡片进入改装台 · 改装件按枪械单独购买</div>
+        <button class="btn ghost small" id="btn-ar-back">返回标题</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 改装台 ================= -->
+  <section id="screen-mod" class="screen">
+    <div class="md-inner">
+      <header class="ar-head">
+        <div>
+          <div class="ar-kick">WORKBENCH · 改装台</div>
+          <h2 id="md-title">MK4 突击步枪</h2>
+        </div>
+        <div class="ar-coins"><span>CR</span><b id="md-coins">0</b></div>
+      </header>
+      <div class="md-layout">
+        <div class="md-preview">
+          <canvas id="mod-canvas"></canvas>
+          <div class="md-hint">拖拽旋转</div>
+        </div>
+        <div class="md-side">
+          <div class="md-stats" id="md-stats"></div>
+          <div class="md-skins" id="md-skins"></div>
+          <div class="md-slots" id="md-slots"></div>
+        </div>
+      </div>
+      <footer class="ar-foot">
+        <div class="ar-tip">点击改装件购买并装配 · 再次点击已装配的改装件可卸下</div>
+        <button class="btn ghost small" id="btn-mod-back">返回军械库</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 故事模式 ================= -->
+  <section id="screen-story" class="screen">
+    <div class="st-inner">
+      <div class="st-head">
+        <div class="st-kick">ABYSS PROTOCOL · STORY</div>
+        <h2>故事模式</h2>
+        <p>二十五章连续行动 · 终章「诺曼底登陆」</p>
+      </div>
+      <div class="st-layout">
+        <nav class="st-chapters" id="st-chapters" aria-label="章节列表"></nav>
+        <article class="st-panel">
+          <div class="st-place" id="st-kick"></div>
+          <h3 id="st-title"></h3>
+          <div class="st-brief" id="st-brief"></div>
+          <div class="st-obj-title">任务目标</div>
+          <ol class="st-objs" id="st-objs"></ol>
+          <div class="st-actions">
+            <button class="btn primary" id="btn-st-begin">开始部署</button>
+            <button class="btn ghost" id="btn-st-back">返回标题</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 房间对决（1v1 玩家对战） ================= -->
+  <section id="screen-pvp" class="screen">
+    <div class="pv-inner">
+      <div class="pv-head">
+        <div class="st-kick">ROOM DUEL · 房间对决</div>
+        <h2>1 对 1 玩家对决</h2>
+        <p>创建房间获得 4 位房号，对手输入房号即可加入 · 先取得 5 次击杀获胜</p>
+      </div>
+      <div class="pv-card" id="pvp-entry">
+        <div class="pv-entry-row">
+          <div class="pv-box">
+            <div class="pv-bk">创建房间</div>
+            <p>生成 4 位房号，把房号发给对手；对方加入后由你点击开始对决。</p>
+            <button class="btn primary" id="btn-pvp-create">创建房间</button>
+          </div>
+          <div class="pv-box">
+            <div class="pv-bk">加入房间</div>
+            <p>输入对手给你的 4 位房号，立即进入房间等待开局。</p>
+            <div class="pv-join-row">
+              <input id="pvp-code-input" class="pv-input" inputmode="numeric" maxlength="4" placeholder="4 位房号" autocomplete="off">
+              <button class="btn ghost" id="btn-pvp-join">加入房间</button>
+            </div>
+          </div>
+        </div>
+        <div class="pv-msg" id="pvp-entry-msg"></div>
+      </div>
+      <div class="pv-card hidden" id="pvp-room">
+        <div class="pv-room-top">
+          <div>
+            <div class="pv-bk">房号</div>
+            <div class="pv-code" id="pvp-room-code">0000</div>
+            <div class="pv-hint">把房号告诉对手，对方在「加入房间」输入即可进入</div>
+          </div>
+          <div class="pv-result" id="pvp-result"></div>
+        </div>
+        <div class="pv-players" id="pvp-players"></div>
+        <div class="pv-actions">
+          <button class="btn primary" id="btn-pvp-start">开始对决</button>
+          <button class="btn ghost" id="btn-pvp-leave">离开房间</button>
+        </div>
+        <div class="pv-msg" id="pvp-room-msg"></div>
+      </div>
+      <footer class="ar-foot pv-foot">
+        <div class="ar-tip">房间由在线服务端实时同步 · 支持 1 对 1 实时对战</div>
+        <button class="btn ghost small" id="btn-pvp-back">返回标题</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 结算 ================= -->
+  <section id="screen-end" class="screen">
+    <div class="e-inner">
+      <div class="e-kick" id="end-kick">SIGNAL LOST</div>
+      <h2 class="e-title" id="end-title">任务失败</h2>
+      <div class="e-stats">
+        <div><b id="end-kill">0</b><span>击杀</span></div>
+        <div><b id="end-head">0</b><span>爆头</span></div>
+        <div><b id="end-acc">0%</b><span>命中率</span></div>
+        <div><b id="end-time">0:00</b><span>用时</span></div>
+      </div>
+      <div class="e-coins" id="e-coins">
+        <div class="ec-head"><span>本局获得金币</span><b id="ec-total">+0 CR</b></div>
+        <ul class="ec-list" id="ec-list"></ul>
+        <div class="ec-bal">金币余额 <b id="ec-bal">0</b> CR</div>
+      </div>
+      <div class="e-btns">
+        <button class="btn primary" id="btn-retry">重新部署</button>
+        <button class="btn ghost" id="btn-menu">返回标题</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-pause" class="screen">
+    <div class="p-inner">
+      <div class="p-k">PAUSED</div>
+      <h2>暂停</h2>
+      <div class="p-tip"><kbd>ESC</kbd> 或点击画面继续</div>
+    </div>
+  </section>
+
+  <div class="boot" id="boot">正在接入设施网络…</div>
+</div>
+
+<!-- ================= 登录页（本地账号） ================= -->
+<div class="login-screen" id="login-screen">
+  <div class="lg-card">
+    <div class="lg-corner tl"></div><div class="lg-corner tr"></div>
+    <div class="lg-corner bl"></div><div class="lg-corner br"></div>
+    <div class="lg-kick">ABYSS PROTOCOL · ACCESS</div>
+    <div class="lg-title">深渊协议 · 身份验证</div>
+    <div class="lg-sub">本地账号系统 · 账号独一无二，仅凭密码登录</div>
+    <div class="lg-tabs">
+      <button class="lg-tab on" id="lg-tab-login" type="button">登录</button>
+      <button class="lg-tab" id="lg-tab-reg" type="button">注册新账号</button>
+    </div>
+    <form id="lg-form" autocomplete="off">
+      <div class="lg-row">
+        <label for="lg-name">账号</label>
+        <input class="lg-input" id="lg-name" type="text" maxlength="16" placeholder="2–16 位字母 / 数字 / 中文" autocomplete="username">
+      </div>
+      <div class="lg-row">
+        <label for="lg-pass">密码</label>
+        <input class="lg-input" id="lg-pass" type="password" maxlength="64" placeholder="至少 6 位" autocomplete="current-password">
+      </div>
+      <div class="lg-row" id="lg-pass2-row" style="display:none">
+        <label for="lg-pass2">确认密码</label>
+        <input class="lg-input" id="lg-pass2" type="password" maxlength="64" placeholder="再次输入密码" autocomplete="new-password">
+      </div>
+      <div class="lg-msg" id="lg-msg"></div>
+      <button class="lg-submit" id="lg-submit" type="submit">登录</button>
+    </form>
+    <div class="lg-note">
+      <b>账号规则</b>：账号名在本机唯一（不区分大小写），每个账号拥有独立存档与独一无二的 UID；密码仅以加盐哈希保存在本机，<b>忘记密码无法找回</b>，请妥善保管账号与密码。
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/shaders/CopyShader.js"></script>
+<script src="vendor/shaders/LuminosityHighPassShader.js"></script>
+<script src="vendor/postprocessing/EffectComposer.js"></script>
+<script src="vendor/postprocessing/RenderPass.js"></script>
+<script src="vendor/postprocessing/ShaderPass.js"></script>
+<script src="vendor/postprocessing/MaskPass.js"></script>
+<script src="vendor/postprocessing/UnrealBloomPass.js"></script>
+<script src="js/login.js?v=1"></script>
+<script src="js/noise.js"></script>
+<script src="js/audio.js?v=7"></script>
+<script src="js/fx.js"></script>
+<script src="js/level.js?v=4"></script>
+<script src="js/blenderguns.js?v=11"></script>
+<script src="js/blendermods.js?v=3"></script>
+<script src="js/gunmodels.js?v=12"></script>
+<script src="js/handmodels.js?v=3"></script>
+<script src="js/weapons.js?v=47"></script>
+<script src="js/playerrig.js?v=2"></script>
+<script src="js/armory.js?v=42"></script>
+<script src="js/heli.js?v=8"></script>
+<script src="js/enemies.js?v=7"></script>
+<script src="js/boss.js"></script>
+<script src="js/battle.js?v=6"></script>
+<script src="js/blendermodels.js?v=8"></script>
+<script src="js/storymaps.js?v=24"></script>
+<script src="js/story.js?v=28"></script>
+<script src="js/pvp.js?v=1"></script>
+<script src="js/main.js?v=42"></script>
+
+<div id="mm" class="hidden">
+  <div class="mm-box">
+    <div class="mm-title">战 局 匹 配</div>
+    <div class="mm-count" id="mm-count">0 / 8</div>
+    <div class="mm-slots" id="mm-slots"></div>
+    <div class="mm-tip" id="mm-tip">正在搜索附近特遣队…</div>
+    <button class="btn ghost" id="btn-mm-solo">单人部署</button>
+  </div>
+</div>
+
+<div id="pvp-hud">
+  <div class="ph-room">房间 <b id="ph-code">0000</b></div>
+  <div class="ph-score"><span>你 <b id="ph-me">0</b></span><i>:</i><span><b id="ph-opp">0</b> 对手</span></div>
+  <div class="ph-opp"><span id="ph-opp-name">等待对手</span><div class="ph-hp"><span id="ph-opp-hp"></span></div></div>
+  <div class="ph-respawn" id="ph-respawn"></div>
+</div>
+
+<div id="battle-hud" class="hidden">
+  <div class="bh-top">
+    <div class="bh-points">
+      <span class="bh-point" id="bh-pA">A</span>
+      <span class="bh-point" id="bh-pB">B</span>
+      <span class="bh-point" id="bh-pC">C</span>
+    </div>
+    <div class="bh-score"><span class="ally" id="bh-ally">0</span><i>VS</i><span class="enemy" id="bh-enemy">0</span></div>
+  </div>
+  <div id="bh-feed"></div>
+  <div id="bh-respawn" class="hidden">重 新 部 署 · <b id="bh-rt">4</b></div>
+</div>
+</body>
+</html>
